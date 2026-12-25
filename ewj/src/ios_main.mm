@@ -46,6 +46,9 @@ int main(int argc, char* argv[]) {
   args.push_back("--app.root=" + (docs / "data").string());
   args.push_back("--game_data_root=" + (docs / "game").string());
   args.push_back("--fullscreen=true");
+  args.push_back("--ewj.button_prompts=xbox");
+  // Override the SDK’s macOS Cocoa default for the iOS window.
+  args.push_back("--ui.sdl.video_driver=uikit");
   // MoltenVK on iOS does not expose geometry shaders or non-solid fill mode; enable SDK fallbacks.
   args.push_back("--vulkan.require_geometry_shader=false");
   args.push_back("--vulkan.require_fill_mode_non_solid=false");

@@ -118,7 +118,13 @@ fi
 # Embed ReXGlue runtime dylibs and SDL3 into Frameworks/.
 shopt -s nullglob
 for lib in "$SDK/lib/"*.dylib; do
-  cp -L "$lib" "$APP/Frameworks/"
+  # The SDK also stages runtime libraries beside the executable.
+  staged="$APP/$(basename "$lib")"
+  if [[ -f "$staged" ]] && cmp -s "$staged" "$lib"; then
+    mv "$staged" "$APP/Frameworks/"
+  else
+    cp -L "$lib" "$APP/Frameworks/"
+  fi
 done
 shopt -u nullglob
 
@@ -134,6 +140,10 @@ if [[ -n "${MOLTENVK_FRAMEWORK:-}" ]]; then
 fi
 
 # Licenses
+if [[ -n "${MOLTENVK_FRAMEWORK:-}" && -f "$REXGLUE_SRC/docs/licenses/MoltenVK/LICENSE" ]]; then
+  mkdir -p "$APP/licenses/MoltenVK"
+  cp "$REXGLUE_SRC/docs/licenses/MoltenVK/LICENSE" "$APP/licenses/MoltenVK/"
+fi
 if [[ -d "$SDK/licenses" ]]; then
   cp -R "$SDK/licenses/." "$APP/licenses/"
   [[ -f "$APP/licenses/LICENSE" ]] && mv "$APP/licenses/LICENSE" "$APP/licenses/ReXGlue-LICENSE"

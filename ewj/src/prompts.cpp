@@ -37,6 +37,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#elif defined(__APPLE__)
+#include <mach/mach.h>
 #else
 #include <sys/uio.h>
 #include <unistd.h>
@@ -655,6 +657,12 @@ bool SafeCopy(void* to, const void* from, size_t length, bool writing) {
   const BOOL ok = writing ? WriteProcessMemory(GetCurrentProcess(), to, from, length, &done)
                           : ReadProcessMemory(GetCurrentProcess(), from, to, length, &done);
   return ok && done == length;
+#elif defined(__APPLE__)
+  // Both buffers belong to this task. Let Mach check each mapping during the copy.
+  vm_size_t done = 0;
+  const auto result = vm_read_overwrite(mach_task_self(), reinterpret_cast<vm_address_t>(from),
+                                        length, reinterpret_cast<vm_address_t>(to), &done);
+  return result == KERN_SUCCESS && done == length;
 #else
   iovec local{writing ? const_cast<void*>(from) : to, length};
   iovec remote{writing ? to : const_cast<void*>(from), length};

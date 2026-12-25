@@ -34,3 +34,6 @@
 
 # Android build output (android/build.sh)
 /android/build/
+
+# iOS build output, generated code and local signing files
+/ios/build/

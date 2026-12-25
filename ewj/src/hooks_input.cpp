@@ -32,9 +32,13 @@
 #include <vector>
 
 #include <rex/logging/logger.h>
+#include <rex/platform.h>
 #include <rex/ppc/hook.h>
 #include <rex/ppc/recompiled_code.h>
 
+#if REX_PLATFORM_IOS
+#include "ios_touch.h"
+#endif
 #include "launcher_link.h"
 #include "players.h"
 #include "settings.h"
@@ -221,6 +225,19 @@ REX_HOOK_RAW(sub_82BEFD18) {
   {
     std::lock_guard lock(ewj::g_xam_input);
     __imp__sub_82BEFD18(ctx, base);
+#if REX_PLATFORM_IOS
+    // Keep player one connected between touches and preserve physical pad input.
+    if (state && user == 0) {
+      if (ctx.r3.u32 != 0) {
+        std::memset(base + state, 0, 16);
+        ctx.r3.u64 = 0;
+      }
+      static uint32_t packet = 0;
+      const uint16_t touch = ewj::TouchButtons();
+      ewj::Store32(base, state, ++packet);
+      ewj::Store16(base, state + 4, ewj::Load16(base, state + 4) | touch);
+    }
+#endif
   }
   if (state && user < 4 && ewj::DevUser(user)) {
     // Act as a connected pad even without one, with the scripted presses.

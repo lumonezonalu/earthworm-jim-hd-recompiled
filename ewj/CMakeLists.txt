@@ -24,6 +24,15 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} "-DGENERATED=${CMAKE_CURRENT_SOURCE_DIR}/generated/default"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/../tools/patch_setjmp.cmake")
 
+# Keep AppleClang from optimizing one huge block of virtual calls.
+if(IOS)
+  add_custom_command(
+      OUTPUT "${CMAKE_CURRENT_SOURCE_DIR}/generated/default/codegen.build.stamp"
+      APPEND
+      COMMAND ${CMAKE_COMMAND} "-DGENERATED=${CMAKE_CURRENT_SOURCE_DIR}/generated/default"
+              -P "${CMAKE_CURRENT_SOURCE_DIR}/../tools/ios_register.cmake")
+endif()
+
 # Hooks and host code. OBJECT, never STATIC: an archive drops the strong hook
 # symbols because the generated code already defines the weak ones.
 set(EWJ_HOST_SOURCES
@@ -100,7 +109,7 @@ if(ANDROID)
 elseif(IOS)
   # SDL3's SDL_main.h boots UIApplicationMain and calls src/ios_main.mm's main (SDL_main), which
   # runs main.cpp's main under the name ewj_main.
-  add_executable(earthworm_jim_hd MACOSX_BUNDLE src/main.cpp src/ios_main.mm)
+  add_executable(earthworm_jim_hd MACOSX_BUNDLE src/main.cpp src/ios_main.mm src/ios_touch.mm)
   set_source_files_properties(src/main.cpp PROPERTIES COMPILE_DEFINITIONS "main=ewj_main")
   if(TARGET SDL3::SDL3-shared)
     target_link_libraries(earthworm_jim_hd PRIVATE SDL3::SDL3-shared)
