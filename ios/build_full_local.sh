@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # One-shot local macOS script: verify game assets -> rexglue codegen -> patch_setjmp -> build iOS .app/.ipa.
 #
-# Usage (example):
-#   REXGLUE_SRC=~/rexglue-sdk \
-#   HOST_REXGLUE_BIN=~/rexglue-sdk/out/mac-arm64/bin/rexglue \
-#   MOLTENVK_FRAMEWORK=~/MoltenVK.xcframework/ios-arm64/MoltenVK.framework \
+# Usage:
+#   cd /Users/dingmac/myprojs/earthworm-jim-hd-recompiled
 #   ./ios/build_full_local.sh
 #
-# Optional env vars:
+# Optional env vars (auto-detected under /Users/dingmac/myprojs and common paths if unset):
 #   GAME_DIR=/Users/dingmac/Downloads/EarthwormJimHD/game
+#   REXGLUE_SRC=/Users/dingmac/myprojs/rexglue-sdk
+#   HOST_REXGLUE_BIN=/Users/dingmac/myprojs/rexglue-sdk/out/mac-arm64/bin/rexglue
+#   MOLTENVK_FRAMEWORK=/path/to/MoltenVK.xcframework/ios-arm64/MoltenVK.framework
 #   FORCE_CODEGEN=1
 #   BUNDLE_ID=com.lumonezonalu.earthwormjimhd
 #   CODE_SIGN_IDENTITY="Apple Development: ..."
@@ -27,7 +28,11 @@ FORCE_CODEGEN="${FORCE_CODEGEN:-0}"
 
 # --- Auto-detect REXGLUE_SRC if not provided ---
 if [[ -z "${REXGLUE_SRC:-}" ]]; then
-  for cand in "$ROOT/../rexglue-sdk" "$HOME/rexglue-sdk" "$HOME/dev/rexglue-sdk"; do
+  for cand in \
+    "$ROOT/../rexglue-sdk" \
+    "/Users/dingmac/myprojs/rexglue-sdk" \
+    "$HOME/rexglue-sdk" \
+    "$HOME/dev/rexglue-sdk"; do
     if [[ -d "$cand/.git" || -f "$cand/CMakeLists.txt" ]]; then
       REXGLUE_SRC="$cand"
       break
@@ -43,6 +48,7 @@ if [[ -z "${HOST_REXGLUE_BIN:-}" ]]; then
     "$REXGLUE_SRC/out/install/mac-arm64/bin/rexglue" \
     "$REXGLUE_SRC/out/build/mac-arm64/bin/rexglue" \
     "$REXGLUE_SRC/build/bin/rexglue" \
+    "/Users/dingmac/myprojs/rexglue-sdk/out/mac-arm64/bin/rexglue" \
     "$(command -v rexglue 2>/dev/null || true)"; do
     if [[ -n "$cand" && -x "$cand" ]]; then
       HOST_REXGLUE_BIN="$cand"
@@ -55,9 +61,10 @@ fi
 # --- Auto-detect MoltenVK.framework (ios-arm64) if not provided ---
 if [[ -z "${MOLTENVK_FRAMEWORK:-}" ]]; then
   for cand in \
+    "$ROOT/../MoltenVK.xcframework/ios-arm64/MoltenVK.framework" \
+    "/Users/dingmac/myprojs/MoltenVK.xcframework/ios-arm64/MoltenVK.framework" \
     "$HOME/MoltenVK.xcframework/ios-arm64/MoltenVK.framework" \
-    "$HOME/Downloads/MoltenVK/MoltenVK/dynamic/MoltenVK.xcframework/ios-arm64/MoltenVK.framework" \
-    "$ROOT/../MoltenVK.xcframework/ios-arm64/MoltenVK.framework"; do
+    "$HOME/Downloads/MoltenVK/MoltenVK/dynamic/MoltenVK.xcframework/ios-arm64/MoltenVK.framework"; do
     if [[ -d "$cand" ]]; then
       MOLTENVK_FRAMEWORK="$cand"
       break
