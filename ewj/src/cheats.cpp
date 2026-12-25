@@ -19,9 +19,13 @@
 #include <cstring>
 
 #include <rex/logging/logger.h>
+#include <rex/platform.h>
 #include <rex/ppc/hook.h>
 #include <rex/ppc/recompiled_code.h>
 
+#if REX_PLATFORM_IOS
+#include "ios_touch.h"
+#endif
 #include "settings.h"
 #include "shader_prepare.h"
 
@@ -120,6 +124,9 @@ REX_HOOK_RAW(sub_82A4F648) {
   const uint32_t self = ctx.r3.u32 - 0x118;
   __imp__sub_82A4F648(ctx, base);
   if (!IsJim(base, self)) return;
+#if REX_PLATFORM_IOS
+  ewj::NoteTouchGameplayFrame();
+#endif
   static uint32_t logged = 0;
   if (logged != self) {
     logged = self;

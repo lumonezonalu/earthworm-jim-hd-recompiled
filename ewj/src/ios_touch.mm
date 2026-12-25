@@ -3,12 +3,17 @@
 #include <SDL3/SDL.h>
 #include <rex/logging/logger.h>
 
+#include "ios_touch.h"
+
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 
 namespace {
 // Low bits are held buttons. High bits latch taps shorter than a game poll.
 std::atomic<uint32_t> buttons{0};
+using Clock = std::chrono::steady_clock;
+std::atomic<Clock::time_point> lastGameplayFrame{Clock::time_point::min()};
 constexpr int kToggle = 0x10000;
 }
 
@@ -109,6 +114,10 @@ constexpr int kToggle = 0x10000;
 @end
 
 namespace ewj {
+void NoteTouchGameplayFrame() {
+  lastGameplayFrame.store(Clock::now(), std::memory_order_relaxed);
+}
+
 uint16_t TouchButtons() {
   static dispatch_once_t once;
   dispatch_once(&once, ^{
@@ -132,6 +141,15 @@ uint16_t TouchButtons() {
     });
   });
   const uint32_t value = buttons.fetch_and(0xffffu);
-  return uint16_t(value | (value >> 16));
+  const uint16_t keys = uint16_t(value | (value >> 16));
+  // The actor update stops during menus. Allow slow frames, and latch the
+  // mapping for each finger until release so a held key never changes action.
+  const bool gameplay = lastGameplayFrame.load(std::memory_order_relaxed) >
+                        Clock::now() - std::chrono::milliseconds(200);
+  static uint16_t held = 0, inLevel = 0;  // Serialized by g_xam_input.
+  inLevel &= keys & held;
+  if (gameplay) inLevel |= keys & ~held;
+  held = uint16_t(value);
+  return MapTouchButtons(inLevel, true) | (keys & ~inLevel);
 }
 }  // namespace ewj

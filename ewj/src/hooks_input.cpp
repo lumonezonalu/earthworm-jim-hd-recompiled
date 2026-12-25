@@ -36,15 +36,15 @@
 #include <rex/ppc/hook.h>
 #include <rex/ppc/recompiled_code.h>
 
+#if REX_PLATFORM_IOS
+#include "ios_touch.h"
+#endif
 #include "launcher_link.h"
 #include "players.h"
 #include "settings.h"
 #include "shader_prepare.h"
 
 namespace ewj {
-#if REX_PLATFORM_IOS
-uint16_t TouchButtons();
-#endif
 namespace {
 
 std::mutex g_xam_input;
