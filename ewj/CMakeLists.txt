@@ -24,6 +24,15 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} "-DGENERATED=${CMAKE_CURRENT_SOURCE_DIR}/generated/default"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/../tools/patch_setjmp.cmake")
 
+# Keep AppleClang from optimizing one huge block of virtual calls.
+if(IOS)
+  add_custom_command(
+      OUTPUT "${CMAKE_CURRENT_SOURCE_DIR}/generated/default/codegen.build.stamp"
+      APPEND
+      COMMAND ${CMAKE_COMMAND} "-DGENERATED=${CMAKE_CURRENT_SOURCE_DIR}/generated/default"
+              -P "${CMAKE_CURRENT_SOURCE_DIR}/../tools/ios_register.cmake")
+endif()
+
 # Hooks and host code. OBJECT, never STATIC: an archive drops the strong hook
 # symbols because the generated code already defines the weak ones.
 set(EWJ_HOST_SOURCES
