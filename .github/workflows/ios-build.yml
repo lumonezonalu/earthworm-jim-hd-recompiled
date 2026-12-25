@@ -17,7 +17,7 @@ on:
       bundle_id:
         description: "iOS CFBundleIdentifier"
         type: string
-        default: "com.tekrantgaming.earthwormjimhd"
+        default: "com.lumonezonalu.earthwormjimhd"
       moltenvk_version:
         description: "MoltenVK release tag (for iOS MoltenVK.xcframework)"
         type: string
@@ -25,11 +25,11 @@ on:
 
 jobs:
   build-ios:
-    runs-on: macos-latest
+    runs-on: macos-26
     env:
       IS_SDK_ONLY: ${{ (github.event_name == 'push' || inputs.sdk_only) && '1' || '0' }}
       EWJ_VERSION_STR: ${{ inputs.version || '2.1.0' }}
-      EWJ_BUNDLE_ID: ${{ inputs.bundle_id || 'com.tekrantgaming.earthwormjimhd' }}
+      EWJ_BUNDLE_ID: ${{ inputs.bundle_id || 'com.lumonezonalu.earthwormjimhd' }}
       MVK_TAG: ${{ inputs.moltenvk_version || 'v1.4.0' }}
     steps:
       - name: Checkout repository

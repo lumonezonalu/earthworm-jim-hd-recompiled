@@ -32,7 +32,7 @@ SDK_ONLY="${SDK_ONLY:-0}"
 IOS_DEPLOYMENT_TARGET="${IOS_DEPLOYMENT_TARGET:-16.0}"
 IOS_SYSROOT="${IOS_SYSROOT:-iphoneos}"
 IOS_ARCH="${IOS_ARCH:-arm64}"
-BUNDLE_ID="${BUNDLE_ID:-com.tekrantgaming.earthwormjimhd}"
+BUNDLE_ID="${BUNDLE_ID:-com.lumonezonalu.earthwormjimhd}"
 JOBS="${JOBS:-$(sysctl -n hw.ncpu)}"
 
 : "${REXGLUE_SRC:?set REXGLUE_SRC to a ReXGlue SDK v0.12.0 checkout}"
