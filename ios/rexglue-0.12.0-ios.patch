@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 0ca73b9..171a741 100644
+index 0ca73b9..b25b6c3 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -3,10 +3,17 @@ cmake_minimum_required(VERSION 3.25)
@@ -12,7 +12,7 @@ index 0ca73b9..171a741 100644
 -  )
 +  if (IOS)
 +    set(CMAKE_OSX_DEPLOYMENT_TARGET
-+        "16.0"
++        "16.3"
 +        CACHE STRING "Minimum iOS version to build for"
 +    )
 +  else ()
@@ -562,6 +562,21 @@ index d2f5437..f589c94 100644
    loader_candidates.emplace_back(kVulkanLoader);
    loader_candidates.emplace_back("libvulkan.dylib");
    loader_candidates.emplace_back("libMoltenVK.dylib");
+diff --git a/src/rexglue/CMakeLists.txt b/src/rexglue/CMakeLists.txt
+index 0b98eb4..bab8c97 100644
+--- a/src/rexglue/CMakeLists.txt
++++ b/src/rexglue/CMakeLists.txt
+@@ -20,6 +20,10 @@ add_executable(
+           $<TARGET_OBJECTS:rexglue-objects>
+ )
+ 
++if (IOS)
++  set_target_properties(rexglue PROPERTIES MACOSX_BUNDLE OFF)
++endif ()
++
+ rexglue_link_host_allocator(rexglue)
+ rex_config_postfix(rexglue)
+ rexglue_add_version_resource(rexglue DESCRIPTION "ReXGlue recompiler")
 diff --git a/src/ui/sdl3/sdl3_ui_driver.cpp b/src/ui/sdl3/sdl3_ui_driver.cpp
 index 035393b..e12feec 100644
 --- a/src/ui/sdl3/sdl3_ui_driver.cpp

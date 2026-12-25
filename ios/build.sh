@@ -29,7 +29,8 @@ fi
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION="${1:-2.1.0}"
 SDK_ONLY="${SDK_ONLY:-0}"
-IOS_DEPLOYMENT_TARGET="${IOS_DEPLOYMENT_TARGET:-16.0}"
+# libc++ floating-point std::to_chars requires iOS 16.3.
+IOS_DEPLOYMENT_TARGET="${IOS_DEPLOYMENT_TARGET:-16.3}"
 IOS_SYSROOT="${IOS_SYSROOT:-iphoneos}"
 IOS_ARCH="${IOS_ARCH:-arm64}"
 BUNDLE_ID="${BUNDLE_ID:-com.lumonezonalu.earthwormjimhd}"
