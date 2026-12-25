@@ -4,6 +4,9 @@
 
 cmake_minimum_required(VERSION 3.25)
 project(earthworm_jim_hd VERSION 2.1.0 LANGUAGES CXX)
+if(APPLE)
+  enable_language(OBJCXX)
+endif()
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -64,8 +67,8 @@ endif()
 # licence keeps them out of this repository: README, Building). Without them the Steam choice reports that Steam is
 # unavailable and the direct connection still works. steam_api64.dll / libsteam_api.so are loaded at run time only.
 set(EWJ_STEAMWORKS "${CMAKE_CURRENT_SOURCE_DIR}/../tools/steamworks")
-if(ANDROID)
-  target_compile_definitions(earthworm_jim_hd_common PRIVATE EWJ_HAS_STEAM=0)  # no Steam client on Android
+if(ANDROID OR IOS)
+  target_compile_definitions(earthworm_jim_hd_common PRIVATE EWJ_HAS_STEAM=0)  # no Steam client on mobile
 elseif(EXISTS "${EWJ_STEAMWORKS}/public/steam/steam_api_flat.h")
   target_include_directories(earthworm_jim_hd_common PRIVATE "${EWJ_STEAMWORKS}/public")
   target_compile_definitions(earthworm_jim_hd_common PRIVATE EWJ_HAS_STEAM=1)
@@ -94,6 +97,34 @@ if(ANDROID)
   else()
     target_link_libraries(earthworm_jim_hd PRIVATE SDL3::SDL3 log android)
   endif()
+elseif(IOS)
+  # SDL3's SDL_main.h boots UIApplicationMain and calls src/ios_main.mm's main (SDL_main), which
+  # runs main.cpp's main under the name ewj_main.
+  add_executable(earthworm_jim_hd MACOSX_BUNDLE src/main.cpp src/ios_main.mm)
+  set_source_files_properties(src/main.cpp PROPERTIES COMPILE_DEFINITIONS "main=ewj_main")
+  if(TARGET SDL3::SDL3-shared)
+    target_link_libraries(earthworm_jim_hd PRIVATE SDL3::SDL3-shared)
+  else()
+    target_link_libraries(earthworm_jim_hd PRIVATE SDL3::SDL3)
+  endif()
+  target_link_libraries(earthworm_jim_hd PRIVATE
+    "-framework Foundation"
+    "-framework UIKit"
+    "-framework Metal"
+    "-framework QuartzCore"
+    "-framework CoreAudio"
+    "-framework AudioToolbox"
+    "-framework AVFoundation"
+    "-framework GameController"
+    "-framework CoreHaptics"
+    "-framework CoreMotion"
+    "-framework CoreGraphics"
+  )
+  set_target_properties(earthworm_jim_hd PROPERTIES
+    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/../ios/Info.plist"
+    XCODE_ATTRIBUTE_CODE_SIGN_ENTITLEMENTS "${CMAKE_CURRENT_SOURCE_DIR}/../ios/entitlements.plist"
+    XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
+  )
 elseif(WIN32)
   add_executable(earthworm_jim_hd WIN32 src/main.cpp src/game.rc)
 else()
@@ -104,6 +135,8 @@ endif()
 # earthworm_jim_hd_game: the launcher is earthworm_jim_hd (launcher/CMakeLists.txt), the name players start.
 if(ANDROID)
   set_target_properties(earthworm_jim_hd PROPERTIES OUTPUT_NAME main)
+elseif(IOS)
+  set_target_properties(earthworm_jim_hd PROPERTIES OUTPUT_NAME EarthwormJimHD)
 else()
   set_target_properties(earthworm_jim_hd PROPERTIES OUTPUT_NAME earthworm_jim_hd_game)
 endif()

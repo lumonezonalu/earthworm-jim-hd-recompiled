@@ -1,0 +1,635 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 0ca73b9..171a741 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -3,10 +3,17 @@ cmake_minimum_required(VERSION 3.25)
+ 
+ if (APPLE)
+   set(REXGLUE_LANGUAGES C CXX OBJC OBJCXX)
+-  set(CMAKE_OSX_DEPLOYMENT_TARGET
+-      "13.3"
+-      CACHE STRING "Minimum macOS version to build for"
+-  )
++  if (IOS)
++    set(CMAKE_OSX_DEPLOYMENT_TARGET
++        "16.0"
++        CACHE STRING "Minimum iOS version to build for"
++    )
++  else ()
++    set(CMAKE_OSX_DEPLOYMENT_TARGET
++        "13.3"
++        CACHE STRING "Minimum macOS version to build for"
++    )
++  endif ()
+ else ()
+   set(REXGLUE_LANGUAGES C CXX)
+ endif ()
+@@ -97,6 +104,11 @@ if (UNIX AND NOT APPLE)
+   set(CMAKE_BUILD_RPATH_USE_ORIGIN ON)
+   list(APPEND CMAKE_INSTALL_RPATH "$ORIGIN" "$ORIGIN/${REXGLUE_LIBDIR_FROM_BINDIR}")
+   set(CMAKE_INSTALL_RPATH_USE_LINK_PATH ON)
++elseif (IOS)
++  list(APPEND CMAKE_INSTALL_RPATH "@loader_path" "@loader_path/Frameworks"
++       "@executable_path/Frameworks"
++  )
++  set(CMAKE_INSTALL_RPATH_USE_LINK_PATH ON)
+ elseif (APPLE)
+   # Use loader-relative install names on macOS so installed binaries remain
+   # self-contained within the install prefix.
+@@ -191,6 +203,14 @@ elseif (UNIX AND NOT APPLE)
+   else ()
+     set(REX_PLATFORM "linux-${REX_TARGET_PROCESSOR}")
+   endif ()
++elseif (IOS)
++  if (REX_TARGET_PROCESSOR MATCHES "AMD64|x86_64")
++    set(REX_PLATFORM "ios-amd64")
++  elseif (REX_TARGET_PROCESSOR MATCHES "aarch64|ARM64|arm64")
++    set(REX_PLATFORM "ios-arm64")
++  else ()
++    set(REX_PLATFORM "ios-${REX_TARGET_PROCESSOR}")
++  endif ()
+ elseif (APPLE)
+   if (REX_TARGET_PROCESSOR MATCHES "AMD64|x86_64")
+     set(REX_PLATFORM "mac-amd64")
+diff --git a/cmake/rexglueConfig.cmake.in b/cmake/rexglueConfig.cmake.in
+index f32e8d7..1aa6957 100644
+--- a/cmake/rexglueConfig.cmake.in
++++ b/cmake/rexglueConfig.cmake.in
+@@ -44,7 +44,7 @@ foreach (_rexglue_module_file IN LISTS _rexglue_module_files)
+   include("${_rexglue_module_file}")
+ endforeach ()
+ 
+-if (APPLE)
++if (APPLE AND NOT IOS)
+   if (NOT TARGET rex::vulkan-loader)
+     add_library(rex::vulkan-loader SHARED IMPORTED)
+     set_target_properties(
+diff --git a/cmake/rexglue_install.cmake b/cmake/rexglue_install.cmake
+index 6bf3b8b..ed832cd 100644
+--- a/cmake/rexglue_install.cmake
++++ b/cmake/rexglue_install.cmake
+@@ -201,7 +201,7 @@ if (REXGLUE_GPU_D3D12)
+   install(FILES docs/licenses/dxbc/LICENSE DESTINATION ${_licenses}/dxbc)
+   install(FILES docs/licenses/dxc/LICENSE.TXT DESTINATION ${_licenses}/dxc)
+ endif ()
+-if (APPLE)
++if (APPLE AND NOT IOS)
+   install(
+     DIRECTORY docs/licenses/Vulkan-Loader/
+     DESTINATION ${_licenses}/Vulkan-Loader
+@@ -214,7 +214,7 @@ if (APPLE)
+   )
+ endif ()
+ 
+-if (APPLE)
++if (APPLE AND NOT IOS)
+   install(
+     FILES "$<TARGET_FILE:Vulkan::Vulkan>"
+     DESTINATION ${CMAKE_INSTALL_LIBDIR}
+diff --git a/cmake/rexglue_target.cmake b/cmake/rexglue_target.cmake
+index 3ebd7b9..a9f4fac 100644
+--- a/cmake/rexglue_target.cmake
++++ b/cmake/rexglue_target.cmake
+@@ -504,7 +504,7 @@ function (_rexglue_stage_runtime_files target_name)
+     _rexglue_stage_sdl(stage_commands ${target_name})
+   endif ()
+ 
+-  if (APPLE)
++  if (APPLE AND NOT IOS)
+     _rexglue_stage_macos_vulkan_runtime(stage_commands ${target_name})
+   endif ()
+ 
+@@ -545,6 +545,11 @@ function (rexglue_configure_target target_name)
+ 
+   if (UNIX AND NOT APPLE)
+     rexglue_set_rpath(${target_name} "$ORIGIN")
++  elseif (IOS)
++    set_target_properties(
++      ${target_name} PROPERTIES INSTALL_RPATH "@executable_path/Frameworks;@executable_path"
++                                BUILD_WITH_INSTALL_RPATH ON
++    )
+   elseif (APPLE)
+     # macOS analogue of $ORIGIN to resolve @rpath dylibs (librexkernel,
+     # libTracyClient, ...) next to the executable. Pairs with the runtime
+diff --git a/include/rex/platform.h b/include/rex/platform.h
+index e86a6af..83faab8 100644
+--- a/include/rex/platform.h
++++ b/include/rex/platform.h
+@@ -19,6 +19,9 @@
+ 
+ #if defined(TARGET_OS_MAC) && TARGET_OS_MAC
+ #define REX_PLATFORM_MAC 1
++#if defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE
++#define REX_PLATFORM_IOS 1
++#endif
+ #elif defined(WIN32) || defined(_WIN32)
+ #define REX_PLATFORM_WIN32 1
+ #elif defined(__ANDROID__)
+@@ -38,6 +41,9 @@
+ #ifndef REX_PLATFORM_MAC
+ #define REX_PLATFORM_MAC 0
+ #endif
++#ifndef REX_PLATFORM_IOS
++#define REX_PLATFORM_IOS 0
++#endif
+ #ifndef REX_PLATFORM_WIN32
+ #define REX_PLATFORM_WIN32 0
+ #endif
+diff --git a/include/rex/platform/native_window.h b/include/rex/platform/native_window.h
+index c30344a..fea517a 100644
+--- a/include/rex/platform/native_window.h
++++ b/include/rex/platform/native_window.h
+@@ -19,6 +19,7 @@ struct NativeWindow {
+     kNone,
+     kWin32,   /**< window is an HWND. */
+     kCocoa,   /**< window is an NSWindow pointer and layer a CAMetalLayer pointer. */
++    kUIKit,   /**< window is a UIWindow pointer and layer a CAMetalLayer pointer. */
+     kWayland, /**< window is a wl_surface pointer and display a wl_display pointer. */
+     kX11,     /**< window is an X11 Window id stored as an integer and display a Display pointer. */
+   };
+diff --git a/include/rex/platform/thread.h b/include/rex/platform/thread.h
+index 6cc87a4..b718b81 100644
+--- a/include/rex/platform/thread.h
++++ b/include/rex/platform/thread.h
+@@ -291,10 +291,12 @@ std::jthread Spawn(std::string_view name, F&& fn) {
+ }  // namespace rex::platform
+ 
+ #if REX_PLATFORM_LINUX || REX_PLATFORM_MAC
+-#if REX_PLATFORM_MAC && !defined(_XOPEN_SOURCE)
++#if REX_PLATFORM_MAC && !REX_PLATFORM_IOS && !defined(_XOPEN_SOURCE)
+ #define _XOPEN_SOURCE 700
+ #endif
++#if !REX_PLATFORM_IOS
+ #include <ucontext.h>
++#endif
+ #include <cstdint>
+ #include <vector>
+ #endif
+@@ -338,7 +340,12 @@ struct REX_API Fiber {
+   void* handle_ = nullptr;
+   bool is_thread_fiber_ = false;
+ #elif REX_PLATFORM_LINUX || REX_PLATFORM_MAC
++#if REX_PLATFORM_IOS
++  // iOS has no ucontext switching: store the saved stack pointer (fiber_posix.cpp).
++  void* sp_ = nullptr;
++#else
+   ucontext_t context_{};
++#endif
+   std::vector<u8> stack_;
+   void (*entry_)(void*) = nullptr;
+   void* arg_ = nullptr;
+diff --git a/src/base/fiber_posix.cpp b/src/base/fiber_posix.cpp
+index 56268eb..4f0adb7 100644
+--- a/src/base/fiber_posix.cpp
++++ b/src/base/fiber_posix.cpp
+@@ -12,9 +12,78 @@
+ #pragma clang diagnostic ignored "-Wdeprecated-declarations"  // Darwin deprecates the ucontext API
+ #endif
+ 
++#include <algorithm>
+ #include <cassert>
++#include <cstdlib>
+ #include <memory>
+ 
++#if REX_PLATFORM_IOS
++// iOS has no getcontext/makecontext/swapcontext. Save callee-saved registers on the current stack,
++// swap the stack pointer, and restore the target's registers. x18 is Apple's reserved platform
++// register and is left untouched.
++extern "C" void rex_fiber_switch(void** save_sp, void* load_sp);
++#if defined(__aarch64__)
++asm(R"(
++  .text
++  .p2align 2
++  .globl _rex_fiber_switch
++  .private_extern _rex_fiber_switch
++_rex_fiber_switch:
++  sub sp, sp, #160
++  stp x19, x20, [sp, #0]
++  stp x21, x22, [sp, #16]
++  stp x23, x24, [sp, #32]
++  stp x25, x26, [sp, #48]
++  stp x27, x28, [sp, #64]
++  stp x29, x30, [sp, #80]
++  stp d8, d9, [sp, #96]
++  stp d10, d11, [sp, #112]
++  stp d12, d13, [sp, #128]
++  stp d14, d15, [sp, #144]
++  mov x2, sp
++  str x2, [x0]
++  mov sp, x1
++  ldp x19, x20, [sp, #0]
++  ldp x21, x22, [sp, #16]
++  ldp x23, x24, [sp, #32]
++  ldp x25, x26, [sp, #48]
++  ldp x27, x28, [sp, #64]
++  ldp x29, x30, [sp, #80]
++  ldp d8, d9, [sp, #96]
++  ldp d10, d11, [sp, #112]
++  ldp d12, d13, [sp, #128]
++  ldp d14, d15, [sp, #144]
++  add sp, sp, #160
++  ret
++)");
++#elif defined(__x86_64__)
++asm(R"(
++  .text
++  .p2align 4
++  .globl _rex_fiber_switch
++  .private_extern _rex_fiber_switch
++_rex_fiber_switch:
++  pushq %rbp
++  pushq %rbx
++  pushq %r12
++  pushq %r13
++  pushq %r14
++  pushq %r15
++  movq %rsp, (%rdi)
++  movq %rsi, %rsp
++  popq %r15
++  popq %r14
++  popq %r13
++  popq %r12
++  popq %rbx
++  popq %rbp
++  ret
++)");
++#else
++#error "No fiber switch for this iOS architecture"
++#endif
++#endif
++
+ namespace rex::platform {
+ 
+ namespace {
+@@ -27,12 +96,18 @@ Fiber* Fiber::GetCurrent() {
+ 
+ Fiber* Fiber::ConvertCurrentThread() {
+   auto f = std::make_unique<Fiber>();
++#if REX_PLATFORM_IOS
++  f->is_thread_fiber_ = true;
++  g_current_fiber = f.get();
++  return f.release();
++#else
+   if (getcontext(&f->context_) == -1) {
+     return nullptr;
+   }
+   f->is_thread_fiber_ = true;
+   g_current_fiber = f.get();
+   return f.release();
++#endif
+ }
+ 
+ Fiber* Fiber::Create(size_t stack_size, void (*entry)(void*), void* arg) {
+@@ -41,6 +116,20 @@ Fiber* Fiber::Create(size_t stack_size, void (*entry)(void*), void* arg) {
+   f->arg_ = arg;
+   f->stack_.resize(stack_size);
+ 
++#if REX_PLATFORM_IOS
++  uintptr_t top = (reinterpret_cast<uintptr_t>(f->stack_.data()) + f->stack_.size()) & ~uintptr_t(15);
++#if defined(__aarch64__)
++  auto* frame = reinterpret_cast<uint64_t*>(top - 160);
++  std::fill(frame, frame + 20, 0);
++  frame[11] = reinterpret_cast<uint64_t>(&Fiber::Trampoline);  // x30 (LR)
++#else
++  auto* frame = reinterpret_cast<uint64_t*>(top - 64);
++  std::fill(frame, frame + 8, 0);
++  frame[6] = reinterpret_cast<uint64_t>(&Fiber::Trampoline);
++#endif
++  f->sp_ = frame;
++  return f.release();
++#else
+   if (getcontext(&f->context_) == -1) {
+     return nullptr;
+   }
+@@ -49,17 +138,25 @@ Fiber* Fiber::Create(size_t stack_size, void (*entry)(void*), void* arg) {
+   f->context_.uc_link = nullptr;
+   makecontext(&f->context_, &Fiber::Trampoline, 0);
+   return f.release();
++#endif
+ }
+ 
+ /*static*/ void Fiber::Trampoline() {
+   Fiber* f = g_current_fiber;
+   f->entry_(f->arg_);
++#if REX_PLATFORM_IOS
++  std::abort();
++#endif
+ }
+ 
+ void Fiber::SwitchTo(Fiber* target) {
+   Fiber* from = g_current_fiber;
+   g_current_fiber = target;
++#if REX_PLATFORM_IOS
++  rex_fiber_switch(&from->sp_, target->sp_);
++#else
+   swapcontext(&from->context_, &target->context_);
++#endif
+ }
+ 
+ void Fiber::Destroy() {
+diff --git a/src/base/memory_posix.cpp b/src/base/memory_posix.cpp
+index 1d7cd9f..1ddc675 100644
+--- a/src/base/memory_posix.cpp
++++ b/src/base/memory_posix.cpp
+@@ -37,8 +37,13 @@
+ 
+ #if REX_PLATFORM_MAC
+ #include <mach/mach.h>
+-#include <mach/mach_vm.h>
+ #include <mach/vm_region.h>
++#if REX_PLATFORM_IOS
++#include <mach/vm_map.h>
++#include <cstdlib>
++#else
++#include <mach/mach_vm.h>
++#endif
+ #endif  // REX_PLATFORM_MAC
+ 
+ #include "base/memory_posix.h"
+@@ -63,7 +68,7 @@ namespace rex {
+ namespace memory {
+ 
+ /** Builds a shm_open name from a path, hashing long names on macOS (31 character limit). */
+-static std::string BuildSHMName(const std::filesystem::path& path) {
++[[maybe_unused]] static std::string BuildSHMName(const std::filesystem::path& path) {
+   std::string name = path.string();
+   for (char& c : name) {
+     if (c == '/') {
+@@ -200,9 +205,11 @@ void* AllocFixed(void* base_address, size_t length, AllocationType allocation_ty
+ 
+   int flags = MAP_PRIVATE | MAP_ANONYMOUS;
+ #if REX_PLATFORM_MAC
++#if !REX_PLATFORM_IOS
+   if (access == PageAccess::kExecuteReadWrite || access == PageAccess::kExecuteReadOnly) {
+     flags |= MAP_JIT;
+   }
++#endif
+   if (base_address) {
+     flags |= MAP_FIXED;
+   }
+@@ -279,24 +286,35 @@ bool Protect(void* base_address, size_t length, PageAccess access, PageAccess* o
+ 
+ bool QueryProtect(void* base_address, size_t& length, PageAccess& access_out) {
+ #if REX_PLATFORM_MAC
++#if REX_PLATFORM_IOS
++  vm_address_t address = reinterpret_cast<vm_address_t>(base_address);
++  vm_size_t region_size = 0;
++#else
+   mach_vm_address_t address = reinterpret_cast<mach_vm_address_t>(base_address);
+   mach_vm_size_t region_size = 0;
++#endif
+   vm_region_basic_info_data_64_t info;
+   mach_msg_type_number_t info_count = VM_REGION_BASIC_INFO_COUNT_64;
+   mach_port_t object_name;
+ 
++#if REX_PLATFORM_IOS
++  kern_return_t kr =
++      vm_region_64(mach_task_self(), &address, &region_size, VM_REGION_BASIC_INFO_64,
++                   reinterpret_cast<vm_region_info_t>(&info), &info_count, &object_name);
++#else
+   kern_return_t kr =
+       mach_vm_region(mach_task_self(), &address, &region_size, VM_REGION_BASIC_INFO_64,
+                      reinterpret_cast<vm_region_info_t>(&info), &info_count, &object_name);
++#endif
+   if (kr != KERN_SUCCESS) {
+     return false;
+   }
+-  if (address > reinterpret_cast<mach_vm_address_t>(base_address)) {
++  if (address > reinterpret_cast<uintptr_t>(base_address)) {
+     return false;
+   }
+ 
+   length = static_cast<size_t>((address + region_size) -
+-                               reinterpret_cast<mach_vm_address_t>(base_address));
++                               reinterpret_cast<uintptr_t>(base_address));
+ 
+   if ((info.protection & (VM_PROT_READ | VM_PROT_WRITE | VM_PROT_EXECUTE)) ==
+       (VM_PROT_READ | VM_PROT_WRITE | VM_PROT_EXECUTE)) {
+@@ -354,6 +372,23 @@ FileMappingHandle CreateFileMappingHandle(const std::filesystem::path& path, siz
+     return kFileMappingHandleInvalid;
+   }
+   return ashmem_fd;
++#elif REX_PLATFORM_IOS
++  // iOS App Sandbox forbids POSIX shm_open(). Back the mapping with an immediately-unlinked file
++  // inside TMPDIR so multiple mmap() views can still alias the same guest physical memory.
++  (void)access;
++  const char* tmpdir = std::getenv("TMPDIR");
++  std::filesystem::path backing = (tmpdir && *tmpdir) ? std::filesystem::path(tmpdir) : "/tmp";
++  backing /= "rex_shm_" + path.filename().string();
++  int ret = open(backing.c_str(), O_RDWR | O_CREAT | O_EXCL, 0600);
++  if (ret < 0) {
++    return kFileMappingHandleInvalid;
++  }
++  unlink(backing.c_str());
++  if (ftruncate(ret, static_cast<off_t>(length)) != 0) {
++    close(ret);
++    return kFileMappingHandleInvalid;
++  }
++  return ret;
+ #else
+   int oflag;
+   switch (access) {
+@@ -414,9 +449,10 @@ void RemoveStaleFileMappings([[maybe_unused]] std::string_view prefix) {
+ #endif
+ }
+ 
+-void CloseFileMappingHandle(FileMappingHandle handle, const std::filesystem::path& path) {
++void CloseFileMappingHandle(FileMappingHandle handle,
++                            [[maybe_unused]] const std::filesystem::path& path) {
+   close(handle);
+-#if !REX_PLATFORM_ANDROID
++#if !REX_PLATFORM_ANDROID && !REX_PLATFORM_IOS
+   auto full_path = BuildSHMName(path);
+   shm_unlink(full_path.c_str());
+ #endif
+diff --git a/src/base/process_resources_posix.cpp b/src/base/process_resources_posix.cpp
+index 94d3d88..ace845b 100644
+--- a/src/base/process_resources_posix.cpp
++++ b/src/base/process_resources_posix.cpp
+@@ -24,8 +24,12 @@
+ 
+ #if defined(__APPLE__)
+ #include <mach/mach.h>
+-#include <mach/mach_vm.h>
+ #include <mach/vm_region.h>
++#if REX_PLATFORM_IOS
++#include <mach/vm_map.h>
++#else
++#include <mach/mach_vm.h>
++#endif
+ #endif
+ 
+ namespace rex::platform {
+@@ -60,16 +64,27 @@ long CountOpenDescriptors() {
+ #if defined(__APPLE__)
+ 
+ long CountMemoryRegions() {
++#if REX_PLATFORM_IOS
++  vm_address_t address = 0;
++  vm_size_t size = 0;
++#else
+   mach_vm_address_t address = 0;
+   mach_vm_size_t size = 0;
++#endif
+   long regions = 0;
+   vm_region_basic_info_data_64_t info;
+   while (true) {
+     mach_msg_type_number_t info_count = VM_REGION_BASIC_INFO_COUNT_64;
+     mach_port_t object_name = MACH_PORT_NULL;
++#if REX_PLATFORM_IOS
++    const kern_return_t status =
++        vm_region_64(mach_task_self(), &address, &size, VM_REGION_BASIC_INFO_64,
++                     reinterpret_cast<vm_region_info_t>(&info), &info_count, &object_name);
++#else
+     const kern_return_t status =
+         mach_vm_region(mach_task_self(), &address, &size, VM_REGION_BASIC_INFO_64,
+                        reinterpret_cast<vm_region_info_t>(&info), &info_count, &object_name);
++#endif
+     if (status != KERN_SUCCESS) {
+       break;
+     }
+diff --git a/src/base/relaunch_posix.cpp b/src/base/relaunch_posix.cpp
+index 157c9d8..c43e597 100644
+--- a/src/base/relaunch_posix.cpp
++++ b/src/base/relaunch_posix.cpp
+@@ -26,6 +26,12 @@ namespace {
+ 
+ Result<void> Spawn(const std::string& exe, std::span<const std::string> args,
+                    const std::string& working_directory) {
++#if REX_PLATFORM_IOS
++  (void)exe;
++  (void)args;
++  (void)working_directory;
++  return Err<void>(ErrorCategory::kPlatform, "process relaunch is not supported on iOS");
++#else
+   std::vector<std::string> storage;
+   storage.push_back(exe);
+   storage.insert(storage.end(), args.begin(), args.end());
+@@ -49,6 +55,7 @@ Result<void> Spawn(const std::string& exe, std::span<const std::string> args,
+     _exit(127);
+   }
+   return Ok();
++#endif
+ }
+ 
+ }  // namespace
+@@ -75,11 +82,15 @@ Result<void> Spawn(const std::string& exe, std::span<const std::string> args,
+ }
+ 
+ bool CanRelaunch() {
++#if REX_PLATFORM_IOS
++  return false;
++#else
+   const auto desktop = GetEnvironmentValue("XDG_CURRENT_DESKTOP");
+   if (desktop && desktop->find("gamescope") != std::string::npos) {
+     return false;
+   }
+   return !GetEnvironmentValue("GAMESCOPE_WAYLAND_DISPLAY").has_value();
++#endif
+ }
+ 
+ }  // namespace rex::platform
+diff --git a/src/gpu/xenos/host/surface.cpp b/src/gpu/xenos/host/surface.cpp
+index e902a8a..adae5ba 100644
+--- a/src/gpu/xenos/host/surface.cpp
++++ b/src/gpu/xenos/host/surface.cpp
+@@ -17,6 +17,7 @@ Surface::TypeIndex NativeSurface::GetType() const {
+     case NativeWindow::Type::kX11:
+       return kTypeIndexXCBWindow;
+     case NativeWindow::Type::kCocoa:
++    case NativeWindow::Type::kUIKit:
+       return kTypeIndexCAMetalLayer;
+     default:
+       return kTypeIndexWin32HWND;
+diff --git a/src/gpu/xenos/host/vulkan/vulkan_instance.cpp b/src/gpu/xenos/host/vulkan/vulkan_instance.cpp
+index d2f5437..f589c94 100644
+--- a/src/gpu/xenos/host/vulkan/vulkan_instance.cpp
++++ b/src/gpu/xenos/host/vulkan/vulkan_instance.cpp
+@@ -46,7 +46,15 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
+   const MacOSVulkanRuntimePaths macos_runtime_paths = DetectMacOSVulkanRuntimePaths();
+   ConfigureMacOSVulkanEnvironment(macos_runtime_paths);
+ 
+-  std::vector<std::filesystem::path> loader_candidates = macos_runtime_paths.loader_candidates;
++  std::vector<std::filesystem::path> loader_candidates;
++#if REX_PLATFORM_IOS
++  loader_candidates.emplace_back("@executable_path/Frameworks/MoltenVK.framework/MoltenVK");
++  loader_candidates.emplace_back("@rpath/MoltenVK.framework/MoltenVK");
++  loader_candidates.emplace_back("@executable_path/Frameworks/libMoltenVK.dylib");
++  loader_candidates.emplace_back("@rpath/libMoltenVK.dylib");
++#endif
++  loader_candidates.insert(loader_candidates.end(), macos_runtime_paths.loader_candidates.begin(),
++                           macos_runtime_paths.loader_candidates.end());
+   loader_candidates.emplace_back(kVulkanLoader);
+   loader_candidates.emplace_back("libvulkan.dylib");
+   loader_candidates.emplace_back("libMoltenVK.dylib");
+diff --git a/src/ui/sdl3/sdl3_ui_driver.cpp b/src/ui/sdl3/sdl3_ui_driver.cpp
+index 035393b..e12feec 100644
+--- a/src/ui/sdl3/sdl3_ui_driver.cpp
++++ b/src/ui/sdl3/sdl3_ui_driver.cpp
+@@ -714,6 +714,20 @@ Result<NativeWindow> SDL3UIDriver::GetNativeWindow() const {
+ #endif
+     return result;
+   }
++#if REX_PLATFORM_IOS
++  if (void* uikit = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, nullptr)) {
++    result.type = NativeWindow::Type::kUIKit;
++    result.window = uikit;
++    State& mutable_state = *state_;
++    if (!mutable_state.metal_view) {
++      mutable_state.metal_view = SDL_Metal_CreateView(s.window);
++    }
++    result.layer = mutable_state.metal_view
++                       ? SDL_Metal_GetLayer(static_cast<SDL_MetalView>(mutable_state.metal_view))
++                       : nullptr;
++    return result;
++  }
++#endif
+   if (void* surface =
+           SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, nullptr)) {
+     result.type = NativeWindow::Type::kWayland;
+diff --git a/thirdparty/CMakeLists.txt b/thirdparty/CMakeLists.txt
+index 3fe946e..5526a51 100644
+--- a/thirdparty/CMakeLists.txt
++++ b/thirdparty/CMakeLists.txt
+@@ -201,7 +201,7 @@ target_include_directories(
+ # other platform needs the SDK to build. macOS needs Vulkan 1.4 at run time, and 1.4.328 is the
+ # first SDK with MoltenVK 1.4.0, the first MoltenVK that reports 1.4. The SDKs from 1.4.304 to
+ # 1.4.313 include MoltenVK 1.2.11, and 1.4.321 includes 1.3.0.
+-if (APPLE)
++if (APPLE AND NOT IOS)
+   find_package(Vulkan 1.4.328 REQUIRED COMPONENTS MoltenVK GLOBAL)
+ endif ()
+ 
+@@ -213,13 +213,17 @@ set(SDL_SHARED ON)
+ set(SDL_STATIC OFF)
+ set(SDL_TEST OFF)
+ set(SDL_TEST_LIBRARY OFF)
+-set(SDL_UNIX_CONSOLE_BUILD ON)
++if (IOS)
++  set(SDL_UNIX_CONSOLE_BUILD OFF)
++else ()
++  set(SDL_UNIX_CONSOLE_BUILD ON)
++endif ()
+ 
+ # Video provides the windowing/event layer; presenters create their own
+ # D3D12/Vulkan surfaces from native handles, so SDL_RENDER stays off.
+ set(SDL_VIDEO ON)
+ if (APPLE)
+-  # macOS uses SDL for windowing + Metal/Vulkan surface creation.
++  # macOS and iOS use SDL for windowing + Metal/Vulkan surface creation.
+   set(SDL_METAL ON)
+   set(SDL_VULKAN ON)
+ else ()
+@@ -240,7 +244,11 @@ set(SDL_FILESYSTEM OFF)
+ set(SDL_LOCALE ON)
+ set(SDL_FILE OFF)
+ set(SDL_MISC OFF)
+-set(SDL_DIALOG ON)
++if (IOS)
++  set(SDL_DIALOG OFF)
++else ()
++  set(SDL_DIALOG ON)
++endif ()
+ set(SDL_TRAY OFF)
+ set(SDL_CAMERA OFF)
+ 

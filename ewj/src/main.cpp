@@ -7,6 +7,10 @@
 // It also runs on its own: the settings file, saves, logs and shader cache stay
 // in one folder either way (paths.cpp).
 
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -108,6 +112,10 @@ class EarthwormJimHdApp : public rex::app::TitleApp {
              "Earthworm Jim HD needs your own copy of the game. Set it up with the launcher on a PC, then copy the "
              "contents of its games/earthworm_jim_hd/game folder to "
              "Android/data/com.tekrantgaming.earthwormjimhd/files/game on this device (over USB).");
+#elif defined(__APPLE__) && TARGET_OS_IPHONE
+      Refuse(kExitNoGameFiles, "Game files needed",
+             "Earthworm Jim HD needs your own copy of the game. Unpack your Xbox Live Arcade package on a PC/Mac, "
+             "then copy the contents of its game folder into Earthworm Jim HD/game in the iOS Files app (or Finder).");
 #else
       Refuse(kExitNoGameFiles, "Game files needed",
              "Earthworm Jim HD needs your own copy of the game. Start it from its launcher and install your Xbox "

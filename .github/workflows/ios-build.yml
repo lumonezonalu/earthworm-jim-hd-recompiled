@@ -1,0 +1,107 @@
+name: iOS Build
+
+on:
+  push:
+    branches:
+      - ios-port
+  workflow_dispatch:
+    inputs:
+      sdk_only:
+        description: "Build only ReXGlue SDK for iOS (use when ewj/generated/default is not present)"
+        type: boolean
+        default: true
+      version:
+        description: "Version string for Info.plist and .ipa filename"
+        type: string
+        default: "2.1.0"
+      bundle_id:
+        description: "iOS CFBundleIdentifier"
+        type: string
+        default: "com.tekrantgaming.earthwormjimhd"
+      moltenvk_version:
+        description: "MoltenVK release tag (for iOS MoltenVK.xcframework)"
+        type: string
+        default: "v1.4.0"
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    env:
+      IS_SDK_ONLY: ${{ (github.event_name == 'push' || inputs.sdk_only) && '1' || '0' }}
+      EWJ_VERSION_STR: ${{ inputs.version || '2.1.0' }}
+      EWJ_BUNDLE_ID: ${{ inputs.bundle_id || 'com.tekrantgaming.earthwormjimhd' }}
+      MVK_TAG: ${{ inputs.moltenvk_version || 'v1.4.0' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Check Xcode and toolchain
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          NEWEST_XCODE=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1)
+          if [ -n "$NEWEST_XCODE" ]; then
+            echo "Selecting $NEWEST_XCODE"
+            sudo xcode-select -s "$NEWEST_XCODE/Contents/Developer"
+          fi
+          xcodebuild -version
+          clang++ --version
+          brew install ninja cmake || true
+
+      - name: Checkout ReXGlue SDK v0.12.0
+        run: |
+          git clone --depth=1 --branch v0.12.0 --recurse-submodules --shallow-submodules \
+            https://github.com/rexglue/rexglue-sdk.git "$RUNNER_TEMP/rexglue-sdk"
+
+      - name: Download MoltenVK for iOS
+        if: ${{ env.IS_SDK_ONLY != '1' }}
+        run: |
+          curl -fL "https://github.com/KhronosGroup/MoltenVK/releases/download/${MVK_TAG}/MoltenVK-all.tar" \
+            -o "$RUNNER_TEMP/MoltenVK-all.tar"
+          mkdir -p "$RUNNER_TEMP/moltenvk"
+          tar -xf "$RUNNER_TEMP/MoltenVK-all.tar" -C "$RUNNER_TEMP/moltenvk"
+          MVK_FW=$(find "$RUNNER_TEMP/moltenvk" -path "*ios-arm64/MoltenVK.framework" -type d | head -n 1)
+          echo "MOLTENVK_FRAMEWORK=$MVK_FW" >> "$GITHUB_ENV"
+
+      - name: Setup optional Apple code signing
+        if: ${{ env.IS_SDK_ONLY != '1' && secrets.IOS_P12_BASE64 != '' && secrets.IOS_PROVISION_PROFILE_BASE64 != '' }}
+        env:
+          IOS_P12_BASE64: ${{ secrets.IOS_P12_BASE64 }}
+          IOS_P12_PASSWORD: ${{ secrets.IOS_P12_PASSWORD }}
+          IOS_PROVISION_PROFILE_BASE64: ${{ secrets.IOS_PROVISION_PROFILE_BASE64 }}
+          IOS_CODE_SIGN_IDENTITY: ${{ secrets.IOS_CODE_SIGN_IDENTITY }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
+          security create-keychain -p "ci-temp" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "ci-temp" "$KEYCHAIN"
+          echo "$IOS_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -P "$IOS_P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security list-keychain -d user -s "$KEYCHAIN"
+          echo "$IOS_PROVISION_PROFILE_BASE64" | base64 --decode > "$RUNNER_TEMP/profile.mobileprovision"
+          echo "PROVISIONING_PROFILE=$RUNNER_TEMP/profile.mobileprovision" >> "$GITHUB_ENV"
+          echo "CODE_SIGN_IDENTITY=$IOS_CODE_SIGN_IDENTITY" >> "$GITHUB_ENV"
+
+      - name: Build for iOS
+        env:
+          REXGLUE_SRC: ${{ runner.temp }}/rexglue-sdk
+          SDK_ONLY: ${{ env.IS_SDK_ONLY }}
+          BUNDLE_ID: ${{ env.EWJ_BUNDLE_ID }}
+        run: |
+          chmod +x ios/build.sh
+          ./ios/build.sh "$EWJ_VERSION_STR"
+
+      - name: Upload iOS SDK artifact
+        if: ${{ env.IS_SDK_ONLY == '1' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rexglue-ios-arm64-sdk
+          path: ios/build/rexglue-ios-arm64
+
+      - name: Upload iOS IPA artifact
+        if: ${{ env.IS_SDK_ONLY != '1' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: EarthwormJimHD-ios-ipa
+          path: ios/build/*.ipa
